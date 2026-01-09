@@ -50,6 +50,8 @@ var DICT = {
       split15: "15분 쪼개기",
       confirmDel: "정말 삭제하시겠습니까?",
       reason: "판단 근거",
+      cancel: "취소",
+      confirm: "삭제",
     },
   },
   en: {
@@ -91,6 +93,8 @@ var DICT = {
       split15: "Split into 15 minutes",
       confirmDel: "Delete this item?",
       reason: "Reason",
+      cancel: "Cancel",
+      confirm: "Delete",
     },
   },
 };
@@ -270,6 +274,92 @@ function makeChunk(parent, index) {
   };
 }
 
+/* =========================
+      Delete Confirm Modal (NEW) - 디자인만 추가, 레이아웃/로직 유지
+      ========================= */
+function ensureDeleteModal() {
+  var exist = document.getElementById("condiaDeleteModal");
+  if (exist) return exist;
+
+  var el = document.createElement("div");
+  el.id = "condiaDeleteModal";
+  el.style.display = "none";
+  el.innerHTML =
+    "" +
+    '<div class="cModalOverlay" id="cModalOverlay">' +
+    '  <div class="cModalPanel" role="dialog" aria-modal="true">' +
+    '    <div class="cModalTitle" id="cModalTitle"></div>' +
+    '    <div class="cModalDesc" id="cModalDesc"></div>' +
+    '    <div class="cModalBtns">' +
+    '      <button class="btn btnGhost" id="cModalCancel"></button>' +
+    '      <button class="btn btnDel" id="cModalConfirm"></button>' +
+    "    </div>" +
+    "  </div>" +
+    "</div>";
+
+  document.body.appendChild(el);
+
+  // overlay click -> cancel
+  var overlay = el.querySelector("#cModalOverlay");
+  overlay.onclick = function (e) {
+    if (e.target === overlay) hideDeleteModal();
+  };
+
+  return el;
+}
+
+var _pendingDeleteId = null;
+
+function showDeleteModal(taskId) {
+  _pendingDeleteId = taskId;
+
+  var modal = ensureDeleteModal();
+  modal.style.display = "block";
+
+  var titleEl = modal.querySelector("#cModalTitle");
+  var descEl = modal.querySelector("#cModalDesc");
+  var cancelBtn = modal.querySelector("#cModalCancel");
+  var confirmBtn = modal.querySelector("#cModalConfirm");
+
+  // 기존 문구 그대로 사용 (confirmDel)
+  titleEl.textContent = String(t("list.confirmDel"));
+  descEl.textContent =
+    locale === "ko"
+      ? "삭제하면 되돌릴 수 없습니다."
+      : "This action cannot be undone.";
+
+  cancelBtn.textContent = String(t("list.cancel"));
+  confirmBtn.textContent = String(t("list.confirm"));
+
+  cancelBtn.onclick = function () {
+    hideDeleteModal();
+  };
+
+  confirmBtn.onclick = function () {
+    if (!_pendingDeleteId) {
+      hideDeleteModal();
+      return;
+    }
+    var id = _pendingDeleteId;
+    _pendingDeleteId = null;
+
+    var tasksNow = loadTasks();
+    saveTasks(
+      tasksNow.filter(function (x) {
+        return x.id !== id;
+      })
+    );
+    hideDeleteModal();
+    render();
+  };
+}
+
+function hideDeleteModal() {
+  var modal = document.getElementById("condiaDeleteModal");
+  if (modal) modal.style.display = "none";
+  _pendingDeleteId = null;
+}
+
 /* Render */
 function render() {
   try {
@@ -328,7 +418,7 @@ function render() {
   var app = document.getElementById("app");
   if (!app) return;
 
-  // ====== IMPORTANT FIX: build final HTML ONCE (no innerHTML += loops) ======
+  // build final HTML ONCE
   var html = "";
   html += '<div class="root">';
   html += "<style>";
@@ -380,7 +470,7 @@ function render() {
   html += ".sectionTitle{font-size:18px;font-weight:950;}";
   html += ".sectionMeta{font-size:12px;color:var(--muted2);}";
 
-  html += ".listArea{margin-top:0;}"; // ensures cards attach right under section
+  html += ".listArea{margin-top:0;}";
   html +=
     ".card{margin:10px 0;padding:14px;border-radius:18px;border:1px solid var(--stroke);background:var(--panel2);}";
   html +=
@@ -414,9 +504,19 @@ function render() {
   html +=
     ".onboard{margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(91,140,255,0.10);border:1px solid rgba(91,140,255,0.28);}";
 
-  // FOOT inside wrap + centered
   html +=
     ".foot{margin-top:18px;font-size:12px;color:var(--muted2);text-align:left;}";
+
+  /* ===== Modal styles (NEW) - 기존 테마 그대로 ===== */
+  html +=
+    ".cModalOverlay{position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:9999;}";
+  html +=
+    ".cModalPanel{width:min(420px, calc(100vw - 28px));border-radius:16px;border:1px solid var(--stroke2);background:rgba(12,16,32,0.96);backdrop-filter: blur(10px);padding:14px;}";
+  html += ".cModalTitle{font-weight:950;font-size:14px;letter-spacing:-0.2px;}";
+  html +=
+    ".cModalDesc{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.45;}";
+  html +=
+    ".cModalBtns{margin-top:12px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;}";
 
   html += "@media (max-width:560px){";
   html += "  .wrap{padding:16px 14px 24px;}";
@@ -531,7 +631,7 @@ function render() {
     '  <div class="sectionMeta">' + escapeHtml(t("list.score")) + "</div>";
   html += "</div>";
 
-  // ===== list area sits immediately below header =====
+  // list area
   html += '<div class="listArea" id="listArea">';
 
   if (active.length === 0) {
@@ -578,7 +678,6 @@ function render() {
       html += '    <div class="score">' + x.score + "</div>";
       html += "  </div>";
 
-      // Buttons MUST be inside the card, directly under content
       html += '  <div class="btnRow">';
       if (shouldRecommendSplit(x)) {
         html +=
@@ -644,7 +743,7 @@ function render() {
     }
   }
 
-  // Foot MUST be inside wrap (center frame)
+  // Foot inside wrap
   html += '<div class="foot">';
   html +=
     locale === "ko"
@@ -839,6 +938,7 @@ function render() {
     };
   }
 
+  // ===== Delete handler: confirm() -> modal (ONLY change) =====
   var delBtns = document.querySelectorAll("[data-del]");
   for (var d2 = 0; d2 < delBtns.length; d2++) {
     delBtns[d2].onclick = function () {
@@ -852,6 +952,7 @@ function render() {
         }
       }
 
+      // completed는 기존 로직 유지: 확인 없이 즉시 삭제
       if (target && target.completed) {
         saveTasks(
           tasksNow.filter(function (x) {
@@ -862,14 +963,8 @@ function render() {
         return;
       }
 
-      if (confirm(t("list.confirmDel"))) {
-        saveTasks(
-          tasksNow.filter(function (x) {
-            return x.id !== id;
-          })
-        );
-        render();
-      }
+      // active는 모달로 확인
+      showDeleteModal(id);
     };
   }
 
