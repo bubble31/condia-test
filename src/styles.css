@@ -1,0 +1,472 @@
+/* =========================
+   CONDIA – styles.css (Nodebox)
+   Goals:
+   - 시인성/대비 개선(다크)
+   - 폭 좁게(중앙 정렬) + 여백 정리
+   - "오늘의 할 일" 아래 빈공간 최소화
+   - 모바일에서 슬라이더/텍스트 겹침 방지
+   - 기존 inline style이 있어도 덮어쓰도록 일부 !important 사용
+   ========================= */
+
+/* Base */
+:root {
+  --bg0: #0b1020;
+  --bg1: #0f162a;
+  --card: rgba(255, 255, 255, 0.06);
+  --card2: rgba(255, 255, 255, 0.045);
+  --stroke: rgba(255, 255, 255, 0.12);
+  --stroke2: rgba(255, 255, 255, 0.16);
+  --text: #e9ecf1;
+  --muted: rgba(233, 236, 241, 0.78);
+  --muted2: rgba(233, 236, 241, 0.62);
+  --accent: rgba(120, 160, 255, 0.22);
+  --accentStroke: rgba(120, 160, 255, 0.4);
+  --good: rgba(120, 255, 160, 0.22);
+  --goodStroke: rgba(120, 255, 160, 0.38);
+  --bad: rgba(255, 120, 120, 0.2);
+  --badStroke: rgba(255, 120, 120, 0.38);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --r12: 12px;
+  --r14: 14px;
+  --r16: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  background: var(--bg0) !important;
+  color: var(--text) !important;
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans KR", Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: inherit;
+}
+button,
+input {
+  font: inherit;
+}
+
+/* App frame: 기존 JS가 min-height:100vh / padding을 주더라도 중앙 폭을 강제 */
+#app > div {
+  background: var(--bg0) !important;
+  color: var(--text) !important;
+  min-height: 100vh;
+  padding: 18px 14px !important;
+}
+
+/* 중앙 폭 (너무 넓지 않게) */
+#app > div::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+      900px 520px at 25% -10%,
+      rgba(120, 160, 255, 0.18),
+      transparent 55%
+    ),
+    radial-gradient(
+      700px 480px at 90% 15%,
+      rgba(120, 255, 160, 0.1),
+      transparent 60%
+    );
+  opacity: 0.9;
+}
+
+/* 실제 내용 래퍼: 첫 번째 큰 컨테이너 안쪽 요소들을 중앙으로 */
+#app > div > * {
+  position: relative;
+}
+#app > div {
+  display: block;
+}
+#app > div > div,
+#app > div > section,
+#app > div > header {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* 헤더 바(상단 라인) */
+#app > div > div:first-child {
+  max-width: 900px;
+  margin: 0 auto 14px auto;
+  padding: 10px 0 12px 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Language 버튼 공통 */
+.btn {
+  padding: 9px 12px !important;
+  border-radius: 12px !important;
+  cursor: pointer;
+  color: var(--text) !important;
+  font-weight: 800 !important;
+  border: 1px solid var(--stroke2) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none;
+  transition: filter 0.15s ease, transform 0.08s ease;
+  white-space: nowrap;
+}
+.btn:hover {
+  filter: brightness(1.08);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+
+/* CTA / Save / Add */
+#saveProfile.btn {
+  background: var(--accent) !important;
+  border-color: var(--accentStroke) !important;
+}
+#addTask.btn {
+  background: rgba(91, 140, 255, 0.25) !important;
+  border-color: rgba(91, 140, 255, 0.45) !important;
+}
+.btnDone {
+  background: var(--good) !important;
+  border-color: var(--goodStroke) !important;
+}
+.btnDel {
+  background: var(--bad) !important;
+  border-color: var(--badStroke) !important;
+}
+.btnSplit {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: var(--stroke2) !important;
+}
+
+/* Hero 타이포 */
+#app h1,
+#app .heroTitle {
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -0.3px;
+}
+@media (max-width: 520px) {
+  #app h1,
+  #app .heroTitle {
+    font-size: 28px;
+  }
+}
+
+/* subtitle 줄바꿈 자연스럽게 */
+#app p,
+#app .heroSub {
+  color: var(--muted);
+  line-height: 1.55;
+  max-width: 720px;
+  white-space: normal !important;
+  word-break: keep-all;
+}
+
+/* 공통 카드 */
+.taskCard {
+  margin: 10px 0 !important;
+  padding: 14px 14px !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--stroke) !important;
+  background: var(--card) !important;
+  box-shadow: var(--shadow);
+}
+.taskCard + .taskCard {
+  margin-top: 10px !important;
+}
+
+.taskRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.taskTitle {
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1.25;
+  word-break: break-word;
+  color: var(--text);
+}
+.taskMeta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.taskCoach {
+  margin-top: 8px;
+  color: var(--text);
+  opacity: 0.95;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.taskScore {
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--text);
+  opacity: 0.98;
+  min-width: 42px;
+  text-align: right;
+}
+.reasonLine {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* 배지 */
+.badgeMust {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(120, 255, 160, 0.18);
+  border: 1px solid rgba(120, 255, 160, 0.32);
+  font-size: 12px;
+  color: var(--text);
+}
+.badgeResist {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 120, 120, 0.2);
+  border: 1px solid rgba(255, 120, 120, 0.35);
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* 버튼 줄: 모바일에서 줄바꿈 예쁘게 */
+.btnRow {
+  margin-top: 12px !important;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.btnRow .btn {
+  flex: 0 0 auto;
+}
+@media (max-width: 520px) {
+  .btnRow .btn {
+    flex: 1 1 auto;
+    min-width: 110px;
+  }
+}
+
+/* Add task 영역: 입력 + 버튼 + 슬라이더 겹침 방지 */
+#title {
+  width: 100%;
+  min-width: 0 !important;
+  padding: 11px 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--stroke) !important;
+  background: rgba(0, 0, 0, 0.18) !important;
+  color: var(--text) !important;
+  outline: none;
+}
+#title::placeholder {
+  color: rgba(233, 236, 241, 0.45);
+}
+
+/* 슬라이더 2열 → 모바일 1열 */
+.rangeRow {
+  display: grid;
+  grid-template-columns: 110px 1fr 56px;
+  gap: 12px;
+  align-items: center;
+}
+.rangeRow .lbl {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.rangeRow .val {
+  text-align: right;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  /* 2열 레이아웃에서 겹침이 생기면 1열로 */
+  .rangeRow {
+    grid-template-columns: 100px 1fr 54px;
+  }
+}
+@media (max-width: 520px) {
+  .rangeRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    align-items: stretch;
+  }
+  .rangeRow .val {
+    text-align: left;
+  }
+}
+
+/* Range 스타일(모바일에서 바 안 보이는 문제 방지) */
+input[type="range"] {
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  height: 28px; /* 터치 영역 확보 */
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: rgba(120, 160, 255, 0.95);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+}
+input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(120, 160, 255, 0.95);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+}
+
+/* 섹션 타이틀(오늘의 할 일) 아래 빈 공간 줄이기:
+   - 기존 JS가 큰 padding/마진을 주더라도 최대한 압축 */
+.sectionTitleRow {
+  margin: 10px 0 6px 0 !important;
+}
+#app > div > div[style*="Today's tasks"],
+#app > div > div[style*="오늘의 할 일"] {
+  margin: 10px 0 6px 0 !important;
+}
+
+/* 전반적인 카드 간격 정리 */
+#app > div > div {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+#app > div > div[style*="padding:18px 0 8px"] {
+  padding: 14px 0 6px !important;
+}
+#app > div > div[style*="margin:10px 0 18px"],
+#app > div > div[style*="margin:0 0 18px"] {
+  margin: 10px 0 14px !important;
+}
+
+/* 하단 안내문 */
+.footerNote {
+  opacity: 0.78;
+  font-size: 12px;
+  color: var(--muted2);
+  margin: 18px 0 8px !important;
+}
+
+/* CodeSandbox 'Open Sandbox' 버튼이 화면을 가리는 경우 대비 */
+iframe,
+.codesandbox-btn,
+.csb-open-btn {
+  z-index: 1;
+}
+
+/* ===== Web(특히 URL/프리뷰)에서 카드/버튼이 아래로 튀는 현상 강제 복구 ===== */
+
+/* 전역 레이아웃 간섭 제거 */
+html,
+body,
+#app {
+  height: auto !important;
+}
+body {
+  display: block !important;
+  position: static !important;
+}
+
+/* 컨테이너가 flex로 잡히면서 "공간을 밀어내는" 케이스 차단 */
+.root,
+.wrap {
+  display: block !important;
+}
+.wrap {
+  min-height: 0 !important;
+}
+
+/* 카드 내부 요소들이 fixed/sticky로 튀는 케이스 차단 */
+.card,
+.cardTop,
+.btnRow {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+}
+
+/* 버튼 줄이 화면 하단에 붙는 현상(=fixed/sticky) 차단 + 카드 바로 아래에 붙이기 */
+.btnRow {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  margin-top: 12px !important;
+}
+
+/* “Today’s tasks” 아래 빈공간이 과하게 생길 때: 섹션과 카드 간격을 확 줄임 */
+.sectionBar {
+  margin: 14px 0 8px !important;
+}
+.card {
+  margin: 8px 0 !important;
+}
+
+/* 혹시 모를 box-sizing 간섭 */
+.root,
+.root * {
+  box-sizing: border-box !important;
+}
+
+/* === FIX: CodeSandbox URL에서 생기는 과도한 빈공간(레이아웃 강제) 제거 === */
+html,
+body {
+  height: auto !important;
+  min-height: 0 !important;
+}
+body {
+  margin: 0 !important;
+}
+#app {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+#root {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+.root,
+.wrap {
+  min-height: 0 !important;
+}
