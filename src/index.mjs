@@ -1,40 +1,43 @@
 /* =========================
-   CONDIA – Free MVP v1 (Design refresh, copy-paste)
-   - Layout: centered container (not too wide)
-   - Readability: clearer hierarchy, spacing, contrast
-   - Mobile: 1-column sliders, no overlap, buttons always visible
-   - Logic: unchanged (except: removed EI/TF profile influence)
-   - UPDATE: Must/Resistance sliders changed to 1~10 (stored as 1~10; converted to % internally)
+   CONDIA – Free MVP v1 (Copy-paste)
+   - Layout: keep current design
+   - Must/Resistance: 1~10 (stored as 1~10; converted to % internally)
+   - Energy/Mood: ONE daily condition (locked until "Edit" is pressed)
+   - NEW (FREE): Midnight reset (tasks + today's condition reset every day at 00:00)
    ========================= */
 
 var STORAGE_KEY_TASKS = "condia.tasks.v1";
 var STORAGE_KEY_LOCALE = "condia.locale.v1";
 var STORAGE_KEY_ONBOARD = "condia.onboard.v1";
-var STORAGE_KEY_INPUTS = "condia.inputs.v1";
+var STORAGE_KEY_INPUTS = "condia.inputs.v1"; // must/resist last values
+var STORAGE_KEY_CONDITION = "condia.condition.v1"; // today's energy/mood
+var STORAGE_KEY_DAY = "condia.day.v1"; // last day stamp (YYYY-MM-DD)
 
 var DICT = {
   ko: {
     common: { appName: "CONDIA", language: "언어", english: "영어", korean: "한국어" },
     home: {
       title: "무엇을 할지가 아니라, 지금 성공할 일을 고릅니다.",
-      subtitle: "에너지·기분·하기 싫은 정도를 반영해 지금 착수 확률이 높은 일부터 정렬합니다.",
-      onboarding1: "지금 컨디션에서 성공 확률이 높은 일부터 보여줍니다.",
+      subtitle: "오늘 컨디션(에너지·기분) + 하기 싫은 정도를 반영해 지금 착수 확률이 높은 일부터 정렬합니다.",
+      onboarding1: "오늘 컨디션 기준으로 성공 확률이 높은 일부터 보여줍니다.",
       onboarding2: "부담되면, 15분만 쪼개서 시작해도 됩니다.",
     },
     add: {
       title: "할 일 추가",
       placeholder: "예) 견적서 1차 작성",
       addBtn: "추가",
-      // UPDATED LABELS
       must: "중요도 (1–10)",
       resist: "하기 싫은 정도 (1–10)",
       energy: "에너지",
       mood: "기분",
-      trackLabel: "분류",
-      trackMust: "해야하는 일",
-      trackResist: "하기싫은 일",
-      // UPDATED HINT
-      persistHint: "정확할 필요 없습니다. 느낌대로 고르세요. (이전 값이 그대로 유지됩니다)",
+      persistHint: "정확할 필요 없습니다. 느낌대로 고르세요. (이전 값 유지)",
+      todayCondTitle: "오늘 컨디션",
+      todayCondSub: "점수/정렬은 오늘 컨디션에 고정됩니다.",
+      editCondBtn: "오늘 컨디션 수정",
+      setCondBtn: "오늘 컨디션 설정",
+      saveCondBtn: "저장",
+      cancelCondBtn: "취소",
+      needCond: "오늘 컨디션(에너지/기분)을 먼저 설정하세요.",
     },
     list: {
       today: "오늘의 할 일",
@@ -48,29 +51,34 @@ var DICT = {
       confirmDel: "정말 삭제하시겠습니까?",
       reason: "판단 근거",
     },
+    misc: {
+      foot: "모든 데이터는 이 기기에만 저장됩니다. 서버로 전송되지 않습니다.",
+    },
   },
   en: {
     common: { appName: "CONDIA", language: "Language", english: "English", korean: "Korean" },
     home: {
       title: "Not what to do - what you can succeed at right now.",
-      subtitle: "We prioritize by energy, mood, and resistance—so you start where success is most likely.",
-      onboarding1: "We show tasks with the highest chance of success right now.",
+      subtitle: "We sort by today’s condition (energy/mood) + resistance, so you start where success is most likely.",
+      onboarding1: "We show tasks with the highest chance of success today.",
       onboarding2: "If it feels heavy, start with just 15 minutes.",
     },
     add: {
       title: "Add a task",
       placeholder: "e.g., Draft the first estimate",
       addBtn: "Add",
-      // UPDATED LABELS
       must: "Importance (1–10)",
       resist: "Resistance (1–10)",
       energy: "Energy",
       mood: "Mood",
-      trackLabel: "Track",
-      trackMust: "Must-do",
-      trackResist: "Resist",
-      // UPDATED HINT
       persistHint: "No need to be precise. Go with your gut. (Last values stay applied)",
+      todayCondTitle: "Today's condition",
+      todayCondSub: "Scores/sorting are locked to this condition today.",
+      editCondBtn: "Edit today's condition",
+      setCondBtn: "Set today's condition",
+      saveCondBtn: "Save",
+      cancelCondBtn: "Cancel",
+      needCond: "Please set today’s condition (energy/mood) first.",
     },
     list: {
       today: "Today's tasks",
@@ -83,6 +91,9 @@ var DICT = {
       split15: "Split into 15 minutes",
       confirmDel: "Delete this item?",
       reason: "Reason",
+    },
+    misc: {
+      foot: "All data stays on this device. Nothing is sent to a server.",
     },
   },
 };
@@ -110,7 +121,32 @@ function setLocale(next) {
   render();
 }
 
-/* Storage */
+/* ===== Midnight reset (FREE) ===== */
+function pad2(n) {
+  return String(n < 10 ? "0" + n : n);
+}
+function todayStampLocal() {
+  var d = new Date();
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+function resetAllDailyData() {
+  // Keep locale; reset tasks + condition + inputs (free = daily session)
+  localStorage.removeItem(STORAGE_KEY_TASKS);
+  localStorage.removeItem(STORAGE_KEY_INPUTS);
+  localStorage.removeItem(STORAGE_KEY_CONDITION);
+  // onboarding: keep as-is (less annoying). If you want it daily too, uncomment:
+  // localStorage.removeItem(STORAGE_KEY_ONBOARD);
+}
+function ensureMidnightResetApplied() {
+  var today = todayStampLocal();
+  var last = localStorage.getItem(STORAGE_KEY_DAY);
+  if (last !== today) {
+    resetAllDailyData();
+    localStorage.setItem(STORAGE_KEY_DAY, today);
+  }
+}
+
+/* ===== Storage ===== */
 function loadTasks() {
   try {
     var raw = localStorage.getItem(STORAGE_KEY_TASKS);
@@ -127,28 +163,36 @@ function saveTasks(v) {
 function clamp(n, min, max) {
   return Math.min(max, Math.max(min, n));
 }
-
-// NEW: convert 1~10 to internal % (10~100) for algorithm compatibility
 function levelToPct(level) {
   level = clamp(Number(level), 1, 10);
   return level * 10;
 }
-// NEW: ensure level is 1~10
 function normalizeLevel(v, fallback) {
   var n = Number(v);
   if (!isFinite(n)) return fallback;
   return clamp(Math.round(n), 1, 10);
 }
+function escapeHtml(s) {
+  s = String(s);
+  return s
+    .split("&").join("&amp;")
+    .split("<").join("&lt;")
+    .split(">").join("&gt;")
+    .split('"').join("&quot;")
+    .split("'").join("&#039;");
+}
+function uid() {
+  return "t_" + Math.random().toString(16).slice(2) + "_" + Date.now().toString(16);
+}
 
+/* Inputs: must/resist only (last-used) */
 function loadInputs() {
   try {
     var raw = localStorage.getItem(STORAGE_KEY_INPUTS);
-    // UPDATED DEFAULTS: 1~10
-    if (!raw) return { mustLv: 5, resistLv: 5, energy: 3, mood: 3 };
+    if (!raw) return { mustLv: 5, resistLv: 5 };
     var p = JSON.parse(raw);
-    if (!p || typeof p !== "object") return { mustLv: 5, resistLv: 5, energy: 3, mood: 3 };
+    if (!p || typeof p !== "object") return { mustLv: 5, resistLv: 5 };
 
-    // Backward compat: if old keys mustPct/resistPct exist, convert to levels
     var mustLv =
       p.mustLv != null
         ? normalizeLevel(p.mustLv, 5)
@@ -163,14 +207,9 @@ function loadInputs() {
           ? normalizeLevel(Math.round(clamp(Number(p.resistPct), 0, 100) / 10) || 5, 5)
           : 5;
 
-    return {
-      mustLv: mustLv,
-      resistLv: resistLv,
-      energy: clamp(Number(p.energy), 1, 5),
-      mood: clamp(Number(p.mood), 1, 5),
-    };
+    return { mustLv: mustLv, resistLv: resistLv };
   } catch (e) {
-    return { mustLv: 5, resistLv: 5, energy: 3, mood: 3 };
+    return { mustLv: 5, resistLv: 5 };
   }
 }
 function saveInputs(p) {
@@ -179,13 +218,44 @@ function saveInputs(p) {
     JSON.stringify({
       mustLv: normalizeLevel(p.mustLv, 5),
       resistLv: normalizeLevel(p.resistLv, 5),
-      energy: clamp(Number(p.energy), 1, 5),
-      mood: clamp(Number(p.mood), 1, 5),
     })
   );
 }
 
-/* Core logic (profile removed; fixed weights) */
+/* Today's condition: energy/mood fixed for the day */
+function loadCondition() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY_CONDITION);
+    if (!raw) return null;
+    var p = JSON.parse(raw);
+    if (!p || typeof p !== "object") return null;
+
+    // Condition must be for "today"
+    var today = todayStampLocal();
+    if (p.day !== today) return null;
+
+    var energy = clamp(Number(p.energy), 1, 5);
+    var mood = clamp(Number(p.mood), 1, 5);
+    if (!isFinite(energy) || !isFinite(mood)) return null;
+
+    return { day: today, energy: energy, mood: mood };
+  } catch (e) {
+    return null;
+  }
+}
+function saveCondition(energy, mood) {
+  var today = todayStampLocal();
+  localStorage.setItem(
+    STORAGE_KEY_CONDITION,
+    JSON.stringify({
+      day: today,
+      energy: clamp(Number(energy), 1, 5),
+      mood: clamp(Number(mood), 1, 5),
+    })
+  );
+}
+
+/* Core logic */
 function getDelta() {
   return 0;
 }
@@ -198,7 +268,6 @@ function calcScore(energy, mood, mustPct, resistPct) {
   var wM = 0.45;
 
   var base = ((energy * wE + mood * wM) / 5) * 100;
-
   var mustBoost = (0.6 + (mustPct / 100) * 0.8) * 1.0;
   var resistBoost = (resistPct / 100) * 25 * 1.0;
 
@@ -207,13 +276,13 @@ function calcScore(energy, mood, mustPct, resistPct) {
 function shouldRecommendSplit(task) {
   if (task.isChunk) return false;
   if (task.resistPct >= 70) return true;
-  if (task.energy <= 2 || task.mood <= 2) return true;
+  // energy/mood are now global; task holds display snapshots only
   if (task.resistPct - task.mustPct >= 20) return true;
   return false;
 }
-function coachLine(task) {
+function coachLine(task, energy, mood) {
   var isResist = task.track === "resist";
-  var low = task.energy <= 2 || task.mood <= 2;
+  var low = energy <= 2 || mood <= 2;
 
   if (isResist && low)
     return locale === "ko"
@@ -227,37 +296,24 @@ function coachLine(task) {
     return locale === "ko" ? "에너지가 낮으니 가볍게 처리하세요." : "Keep it light—your energy is low.";
   return locale === "ko" ? "지금 처리하기 좋은 타이밍입니다." : "Good timing to get this done.";
 }
-function reasonLine(task) {
+function reasonLine(task, energy, mood) {
   var parts = [];
   if (task.track === "resist") parts.push(locale === "ko" ? "저항이 기준보다 큼" : "Resistance exceeds threshold");
   else parts.push(locale === "ko" ? "저항이 기준 이내" : "Resistance within threshold");
 
   if (task.resistPct >= 70) parts.push(locale === "ko" ? "저항 70%↑" : "Resistance 70%+");
-  if (task.energy <= 2) parts.push(locale === "ko" ? "에너지 낮음" : "Low energy");
-  if (task.mood <= 2) parts.push(locale === "ko" ? "기분 낮음" : "Low mood");
+  if (energy <= 2) parts.push(locale === "ko" ? "에너지 낮음" : "Low energy");
+  if (mood <= 2) parts.push(locale === "ko" ? "기분 낮음" : "Low mood");
   if (task.resistPct - task.mustPct >= 20) parts.push(locale === "ko" ? "저항-중요도 격차 큼" : "Large resist-importance gap");
   return parts.join(locale === "ko" ? " · " : " · ");
 }
 
-/* Helpers */
-function escapeHtml(s) {
-  s = String(s);
-  return s
-    .split("&").join("&amp;")
-    .split("<").join("&lt;")
-    .split(">").join("&gt;")
-    .split('"').join("&quot;")
-    .split("'").join("&#039;");
-}
-function uid() {
-  return "t_" + Math.random().toString(16).slice(2) + "_" + Date.now().toString(16);
-}
 function makeChunk(parent, index) {
   return {
     id: uid(),
     title: parent.title + " - 15m #" + index,
-    energy: parent.energy,
-    mood: parent.mood,
+    mustLv: parent.mustLv,
+    resistLv: parent.resistLv,
     mustPct: parent.mustPct,
     resistPct: clamp(parent.resistPct - 10, 0, 100),
     track: parent.track,
@@ -269,8 +325,10 @@ function makeChunk(parent, index) {
   };
 }
 
-/* Render */
+/* ===== Render ===== */
 function render() {
+  ensureMidnightResetApplied();
+
   try {
     document.documentElement.style.background = "#0b1020";
     document.body.style.background = "#0b1020";
@@ -281,42 +339,49 @@ function render() {
 
   var tasks = loadTasks();
   var lastInputs = loadInputs();
+  var cond = loadCondition(); // {energy,mood} or null
 
-  // Normalize + recompute derived fields
+  var energyToday = cond ? cond.energy : null;
+  var moodToday = cond ? cond.mood : null;
+
+  // Normalize + recompute derived fields using TODAY condition
   tasks = tasks.map(function (x) {
-    // must/resist stored can be either legacy % or new levels
-    var mustPct;
-    var resistPct;
+    var mustLv = x.mustLv != null ? normalizeLevel(x.mustLv, 5) : null;
+    var resistLv = x.resistLv != null ? normalizeLevel(x.resistLv, 5) : null;
 
-    if (x.mustLv != null || x.resistLv != null) {
-      // new
-      var mLv = normalizeLevel(x.mustLv != null ? x.mustLv : 5, 5);
-      var rLv = normalizeLevel(x.resistLv != null ? x.resistLv : 5, 5);
-      mustPct = levelToPct(mLv);
-      resistPct = levelToPct(rLv);
+    var mustPct, resistPct;
+    if (mustLv != null || resistLv != null) {
+      mustLv = mustLv != null ? mustLv : 5;
+      resistLv = resistLv != null ? resistLv : 5;
+      mustPct = levelToPct(mustLv);
+      resistPct = levelToPct(resistLv);
     } else {
       // legacy
       mustPct = clamp(Number(x.mustPct != null ? x.mustPct : 50), 0, 100);
       resistPct = clamp(Number(x.resistPct != null ? x.resistPct : 50), 0, 100);
+      mustLv = normalizeLevel(Math.round(mustPct / 10) || 5, 5);
+      resistLv = normalizeLevel(Math.round(resistPct / 10) || 5, 5);
     }
 
-    var energy = clamp(Number(x.energy != null ? x.energy : 3), 1, 5);
-    var mood = clamp(Number(x.mood != null ? x.mood : 3), 1, 5);
-
     var track = autoTrack(mustPct, resistPct);
-    var score = calcScore(energy, mood, mustPct, resistPct);
+
+    var score;
+    if (energyToday != null && moodToday != null) score = calcScore(energyToday, moodToday, mustPct, resistPct);
+    else score = 0; // until condition set
 
     var out = {};
     for (var k in x) out[k] = x[k];
-
-    // Persist canonical: store levels for new data, but keep pct too for display/logic
-    // If legacy task, keep it; if new task, we will set mustLv/resistLv on creation.
+    out.mustLv = mustLv;
+    out.resistLv = resistLv;
     out.mustPct = mustPct;
     out.resistPct = resistPct;
-    out.energy = energy;
-    out.mood = mood;
     out.track = track;
     out.score = score;
+
+    // snapshot display for card header
+    out.energySnap = energyToday;
+    out.moodSnap = moodToday;
+
     return out;
   });
 
@@ -333,7 +398,6 @@ function render() {
   var app = document.getElementById("app");
   if (!app) return;
 
-  // Build HTML once
   var html = "";
   html += '<div class="root">';
   html += '<style>';
@@ -347,6 +411,9 @@ function render() {
   html += '.chip{padding:4px 8px;border-radius:999px;background:rgba(120,160,255,0.16);border:1px solid rgba(120,160,255,0.32);font-size:12px;}';
   html += '.btn{appearance:none;border:1px solid var(--stroke2);background:rgba(255,255,255,0.08);color:var(--text);padding:9px 12px;border-radius:12px;cursor:pointer;font-weight:800;line-height:1;}';
   html += '.btnPrimary{background:rgba(91,140,255,0.26);border-color:rgba(91,140,255,0.46);}';
+  html += '.btnGhost{background:rgba(255,255,255,0.06);}';
+  html += '.btnDone{background:rgba(120,255,160,0.18);border-color:rgba(120,255,160,0.30);}';
+  html += '.btnDel{background:rgba(255,120,120,0.16);border-color:rgba(255,120,120,0.30);}';
 
   html += '.hero{padding:16px 0 10px;}';
   html += '.h1{font-size:28px;font-weight:950;line-height:1.12;letter-spacing:-0.3px;}';
@@ -359,8 +426,7 @@ function render() {
   html += '.formRow{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;}';
   html += '.input{flex:1;min-width:220px;padding:11px 12px;border-radius:12px;border:1px solid var(--stroke2);background:rgba(0,0,0,0.18);color:var(--text);outline:none;}';
   html += '.grid2{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;}';
-
-  html += '.rangeRow{display:grid;grid-template-columns:120px 1fr 46px;gap:12px;align-items:center;}';
+  html += '.rangeRow{display:grid;grid-template-columns:140px 1fr 40px;gap:12px;align-items:center;}';
   html += '.lbl{font-size:13px;color:var(--muted);}';
   html += '.val{text-align:right;font-size:13px;color:var(--muted);}';
   html += 'input[type=range]{width:100%;margin:0;display:block;accent-color:#7aa0ff;}';
@@ -369,40 +435,41 @@ function render() {
   html += '.sectionTitle{font-size:18px;font-weight:950;}';
   html += '.sectionMeta{font-size:12px;color:var(--muted2);}';
 
-  html += '.listArea{margin-top:0;}';
   html += '.card{margin:10px 0;padding:14px;border-radius:18px;border:1px solid var(--stroke);background:var(--panel2);}';
   html += '.cardTop{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;}';
   html += '.title{font-size:16px;font-weight:950;word-break:break-word;}';
   html += '.score{font-weight:950;opacity:0.95;}';
   html += '.metaLine{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;}';
   html += '.meta{font-size:12px;color:var(--muted);}';
-
   html += '.badge{font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--stroke2);}';
   html += '.badgeMust{background:rgba(120,255,160,0.14);border-color:rgba(120,255,160,0.28);}';
   html += '.badgeResist{background:rgba(255,120,120,0.14);border-color:rgba(255,120,120,0.28);}';
 
   html += '.coach{margin-top:10px;font-size:13px;line-height:1.45;color:rgba(233,236,241,0.92);}';
   html += '.reason{margin-top:8px;font-size:12px;line-height:1.45;color:var(--muted);}';
-
   html += '.btnRow{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;}';
-  html += '.btnDone{background:rgba(120,255,160,0.18);border-color:rgba(120,255,160,0.30);}';
-  html += '.btnDel{background:rgba(255,120,120,0.16);border-color:rgba(255,120,120,0.30);}';
-  html += '.btnGhost{background:rgba(255,255,255,0.06);}';
 
   html += '.onboard{margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(91,140,255,0.10);border:1px solid rgba(91,140,255,0.28);}';
+
+  html += '.condBox{margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.04);border:1px solid var(--stroke);}';
+  html += '.condTitle{font-weight:950;font-size:14px;}';
+  html += '.condSub{margin-top:4px;font-size:12px;color:var(--muted);}';
+  html += '.condRow{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;}';
+  html += '.condPill{padding:6px 10px;border-radius:999px;border:1px solid var(--stroke2);background:rgba(255,255,255,0.06);font-size:12px;color:rgba(233,236,241,0.92);font-weight:900;}';
+  html += '.condEditArea{margin-top:10px;}';
+
   html += '.foot{margin-top:18px;font-size:12px;color:var(--muted2);text-align:left;}';
 
   html += '@media (max-width:560px){';
   html += '  .wrap{padding:16px 14px 24px;}';
   html += '  .h1{font-size:24px;}';
   html += '  .grid2{grid-template-columns:1fr;}';
-  html += '  .rangeRow{grid-template-columns:110px 1fr 40px;gap:10px;}';
+  html += '  .rangeRow{grid-template-columns:130px 1fr 36px;gap:10px;}';
   html += '  .btn{padding:10px 12px;border-radius:14px;}';
   html += '}';
   html += '</style>';
 
   html += '<div class="wrap">';
-
   html += '<div class="topbar">';
   html += '  <div class="brand">' + escapeHtml(t("common.appName")) + '</div>';
   html += '  <div class="lang">';
@@ -433,12 +500,37 @@ function render() {
   html += '    <button id="addTask" class="btn btnPrimary">' + escapeHtml(t("add.addBtn")) + '</button>';
   html += '  </div>';
 
+  // Today's condition block (locked)
+  html += '  <div class="condBox">';
+  html += '    <div class="condTitle">' + escapeHtml(t("add.todayCondTitle")) + '</div>';
+  html += '    <div class="condSub">' + escapeHtml(t("add.todayCondSub")) + '</div>';
+  html += '    <div class="condRow">';
+  if (cond) {
+    html += '      <span class="condPill">E' + cond.energy + '</span>';
+    html += '      <span class="condPill">M' + cond.mood + '</span>';
+    html += '      <button id="editCond" class="btn btnGhost" style="margin-left:auto;">' + escapeHtml(t("add.editCondBtn")) + '</button>';
+  } else {
+    html += '      <span class="condPill" style="opacity:0.75;">E?</span>';
+    html += '      <span class="condPill" style="opacity:0.75;">M?</span>';
+    html += '      <button id="editCond" class="btn btnPrimary" style="margin-left:auto;">' + escapeHtml(t("add.setCondBtn")) + '</button>';
+  }
+  html += '    </div>';
+  html += '    <div class="condEditArea" id="condEditArea" style="display:none;">';
+  html += '      <div class="grid2" style="margin-top:10px;">';
+  html += '        <div class="rangeRow"><div class="lbl">' + escapeHtml(t("add.energy")) + ' (1~5)</div><input id="energy" type="range" min="1" max="5" step="1" value="' + (cond ? cond.energy : 3) + '"/><div id="energyVal" class="val">' + (cond ? cond.energy : 3) + '</div></div>';
+  html += '        <div class="rangeRow"><div class="lbl">' + escapeHtml(t("add.mood")) + ' (1~5)</div><input id="mood" type="range" min="1" max="5" step="1" value="' + (cond ? cond.mood : 3) + '"/><div id="moodVal" class="val">' + (cond ? cond.mood : 3) + '</div></div>';
+  html += '      </div>';
+  html += '      <div class="btnRow" style="margin-top:10px;">';
+  html += '        <button id="saveCond" class="btn btnPrimary">' + escapeHtml(t("add.saveCondBtn")) + '</button>';
+  html += '        <button id="cancelCond" class="btn btnGhost">' + escapeHtml(t("add.cancelCondBtn")) + '</button>';
+  html += '      </div>';
+  html += '    </div>';
+  html += '  </div>';
+
+  // Must/Resist sliders (always visible)
   html += '  <div class="grid2">';
-  // UPDATED: 1~10 sliders
   html += '    <div class="rangeRow"><div class="lbl">' + escapeHtml(t("add.must")) + '</div><input id="mustLv" type="range" min="1" max="10" step="1" value="' + lastInputs.mustLv + '"/><div id="mustVal" class="val">' + lastInputs.mustLv + '</div></div>';
   html += '    <div class="rangeRow"><div class="lbl">' + escapeHtml(t("add.resist")) + '</div><input id="resistLv" type="range" min="1" max="10" step="1" value="' + lastInputs.resistLv + '"/><div id="resistVal" class="val">' + lastInputs.resistLv + '</div></div>';
-  html += '    <div class="rangeRow"><div class="lbl">' + escapeHtml(t("add.energy")) + ' (1~5)</div><input id="energy" type="range" min="1" max="5" step="1" value="' + lastInputs.energy + '"/><div id="energyVal" class="val">' + lastInputs.energy + '</div></div>';
-  html += '    <div class="rangeRow"><div class="lbl">' + escapeHtml(t("add.mood")) + ' (1~5)</div><input id="mood" type="range" min="1" max="5" step="1" value="' + lastInputs.mood + '"/><div id="moodVal" class="val">' + lastInputs.mood + '</div></div>';
   html += '  </div>';
 
   html += '  <div class="panelHint" style="margin-top:10px;">' + escapeHtml(t("add.persistHint")) + '</div>';
@@ -453,32 +545,32 @@ function render() {
 
   html += '<div class="listArea" id="listArea">';
 
-  if (active.length === 0) {
+  if (!cond) {
+    // No condition set yet: show gentle block
+    html += '<div class="panelHint" style="padding:10px 0;">' + escapeHtml(t("add.needCond")) + '</div>';
+  } else if (active.length === 0) {
     html += '<div class="panelHint" style="padding:10px 0;">' + escapeHtml(t("list.empty")) + '</div>';
   } else {
     for (var i = 0; i < active.length; i++) {
       var x = active[i];
 
-      // Derive display levels from pct (10~100) => 1~10
-      var dispMustLv = normalizeLevel(Math.round(clamp(Number(x.mustPct), 0, 100) / 10) || 5, 5);
-      var dispResistLv = normalizeLevel(Math.round(clamp(Number(x.resistPct), 0, 100) / 10) || 5, 5);
-
       var badge = x.track === "resist"
-        ? '<span class="badge badgeResist">' + escapeHtml(t("add.trackResist")) + '</span>'
-        : '<span class="badge badgeMust">' + escapeHtml(t("add.trackMust")) + '</span>';
+        ? '<span class="badge badgeResist">' + escapeHtml(locale === "ko" ? "하기싫은 일" : "Resist") + '</span>'
+        : '<span class="badge badgeMust">' + escapeHtml(locale === "ko" ? "해야하는 일" : "Must-do") + '</span>';
+
+      // IMPORTANT: English must stay English (no Korean words hardcoded)
+      var metaText =
+        locale === "ko"
+          ? ("E" + cond.energy + " · M" + cond.mood + " · 중요도 " + x.mustLv + "/10 · 저항 " + x.resistLv + "/10")
+          : ("E" + cond.energy + " · M" + cond.mood + " · importance " + x.mustLv + "/10 · resistance " + x.resistLv + "/10");
 
       html += '<div class="card">';
       html += '  <div class="cardTop">';
       html += '    <div style="min-width:0;">';
       html += '      <div class="title">' + escapeHtml(x.title) + '</div>';
-      html += '      <div class="metaLine">' + badge
-           + '<span class="meta">E' + x.energy
-           + ' · M' + x.mood
-           + ' · 중요도 ' + dispMustLv + '/10'
-           + ' · 저항 ' + dispResistLv + '/10'
-           + '</span></div>';
-      html += '      <div class="coach">' + escapeHtml(coachLine(x)) + '</div>';
-      html += '      <div class="reason"><span style="font-weight:900;opacity:0.9;">' + escapeHtml(t("list.reason")) + ':</span> ' + escapeHtml(reasonLine(x)) + '</div>';
+      html += '      <div class="metaLine">' + badge + '<span class="meta">' + escapeHtml(metaText) + '</span></div>';
+      html += '      <div class="coach">' + escapeHtml(coachLine(x, cond.energy, cond.mood)) + '</div>';
+      html += '      <div class="reason"><span style="font-weight:900;opacity:0.9;">' + escapeHtml(t("list.reason")) + ':</span> ' + escapeHtml(reasonLine(x, cond.energy, cond.mood)) + '</div>';
       html += '    </div>';
       html += '    <div class="score">' + x.score + '</div>';
       html += '  </div>';
@@ -516,12 +608,7 @@ function render() {
     }
   }
 
-  html += '<div class="foot">';
-  html += (locale === "ko"
-    ? "모든 데이터는 이 기기에만 저장됩니다. 서버로 전송되지 않습니다."
-    : "All data stays on this device. Nothing is sent to a server.");
-  html += '</div>';
-
+  html += '<div class="foot">' + escapeHtml(t("misc.foot")) + '</div>';
   html += '</div>'; // wrap
   html += '</div>'; // root
 
@@ -529,26 +616,29 @@ function render() {
 
   if (showOnboard) localStorage.setItem(STORAGE_KEY_ONBOARD, "seen");
 
-  /* Bindings */
+  /* ===== Bindings ===== */
   var btnEn = document.getElementById("btnEn");
   var btnKo = document.getElementById("btnKo");
   if (btnEn) btnEn.onclick = function () { setLocale("en"); };
   if (btnKo) btnKo.onclick = function () { setLocale("ko"); };
 
   var titleEl = document.getElementById("title");
-  // UPDATED IDs
   var mustEl = document.getElementById("mustLv");
   var resistEl = document.getElementById("resistLv");
-  var energyEl = document.getElementById("energy");
-  var moodEl = document.getElementById("mood");
-
   var mustVal = document.getElementById("mustVal");
   var resistVal = document.getElementById("resistVal");
-  var energyVal = document.getElementById("energyVal");
-  var moodVal = document.getElementById("moodVal");
-
   var hintEl = document.getElementById("hint");
   var addBtn = document.getElementById("addTask");
+
+  // Condition UI
+  var editCondBtn = document.getElementById("editCond");
+  var condEditArea = document.getElementById("condEditArea");
+  var energyEl = document.getElementById("energy");
+  var moodEl = document.getElementById("mood");
+  var energyVal = document.getElementById("energyVal");
+  var moodVal = document.getElementById("moodVal");
+  var saveCondBtn = document.getElementById("saveCond");
+  var cancelCondBtn = document.getElementById("cancelCond");
 
   function hintText() {
     var mustLv = normalizeLevel(mustEl ? mustEl.value : 5, 5);
@@ -560,7 +650,6 @@ function render() {
     var threshold = mustPct + getDelta();
     var isResist = resistPct > threshold;
 
-    // UX: show levels clearly + auto classification
     if (locale === "ko") {
       return isResist
         ? "자동 분류: 하기싫은 일 (저항 " + resistLv + "/10 > 중요도 " + mustLv + "/10)"
@@ -575,27 +664,56 @@ function render() {
     saveInputs({
       mustLv: mustEl ? mustEl.value : 5,
       resistLv: resistEl ? resistEl.value : 5,
-      energy: energyEl ? energyEl.value : 3,
-      mood: moodEl ? moodEl.value : 3,
     });
   }
-  function syncAllLabelsAndHint() {
+  function syncMustResistLabelsAndHint() {
     if (mustEl && mustVal) mustVal.textContent = String(mustEl.value);
     if (resistEl && resistVal) resistVal.textContent = String(resistEl.value);
-    if (energyEl && energyVal) energyVal.textContent = String(energyEl.value);
-    if (moodEl && moodVal) moodVal.textContent = String(moodEl.value);
     if (hintEl) hintEl.textContent = hintText();
   }
 
-  if (mustEl) mustEl.oninput = function () { persistNow(); syncAllLabelsAndHint(); };
-  if (resistEl) resistEl.oninput = function () { persistNow(); syncAllLabelsAndHint(); };
-  if (energyEl) energyEl.oninput = function () { persistNow(); syncAllLabelsAndHint(); };
-  if (moodEl) moodEl.oninput = function () { persistNow(); syncAllLabelsAndHint(); };
+  if (mustEl) mustEl.oninput = function () { persistNow(); syncMustResistLabelsAndHint(); };
+  if (resistEl) resistEl.oninput = function () { persistNow(); syncMustResistLabelsAndHint(); };
 
-  syncAllLabelsAndHint();
+  syncMustResistLabelsAndHint();
 
+  // Condition edit open/close (sliders are hidden until user presses edit)
+  if (editCondBtn && condEditArea) {
+    editCondBtn.onclick = function () {
+      condEditArea.style.display = "block";
+    };
+  }
+  if (energyEl && energyVal) {
+    energyEl.oninput = function () { energyVal.textContent = String(energyEl.value); };
+  }
+  if (moodEl && moodVal) {
+    moodEl.oninput = function () { moodVal.textContent = String(moodEl.value); };
+  }
+  if (cancelCondBtn && condEditArea) {
+    cancelCondBtn.onclick = function () {
+      condEditArea.style.display = "none";
+    };
+  }
+  if (saveCondBtn) {
+    saveCondBtn.onclick = function () {
+      var e = clamp(Number(energyEl ? energyEl.value : 3), 1, 5);
+      var m = clamp(Number(moodEl ? moodEl.value : 3), 1, 5);
+      saveCondition(e, m);
+      render(); // re-score + re-render
+    };
+  }
+
+  // Add task (requires condition)
   if (addBtn) {
     addBtn.onclick = function () {
+      ensureMidnightResetApplied();
+
+      var condNow = loadCondition();
+      if (!condNow) {
+        alert(t("add.needCond"));
+        return;
+      }
+
       var title = (titleEl ? titleEl.value : "").trim();
       if (!title) return;
 
@@ -605,29 +723,19 @@ function render() {
       var mustPct = levelToPct(mustLv);
       var resistPct = levelToPct(resistLv);
 
-      var energy = clamp(Number(energyEl ? energyEl.value : 3), 1, 5);
-      var mood = clamp(Number(moodEl ? moodEl.value : 3), 1, 5);
-
       persistNow();
 
       var track = autoTrack(mustPct, resistPct);
-      var score = calcScore(energy, mood, mustPct, resistPct);
+      var score = calcScore(condNow.energy, condNow.mood, mustPct, resistPct);
 
       var next = loadTasks();
       next.unshift({
         id: uid(),
         title: title,
-
-        // NEW: store 1~10 levels (canonical)
         mustLv: mustLv,
         resistLv: resistLv,
-
-        // Keep pct too (for legacy compatibility + easier rendering)
         mustPct: mustPct,
         resistPct: resistPct,
-
-        energy: energy,
-        mood: mood,
         track: track,
         score: score,
         completed: false,
@@ -641,6 +749,7 @@ function render() {
     };
   }
 
+  // Done/Undo/Delete/Split
   var doneBtns = document.querySelectorAll("[data-done]");
   for (var a = 0; a < doneBtns.length; a++) {
     doneBtns[a].onclick = function () {
@@ -727,5 +836,9 @@ function render() {
 (function boot() {
   var app = document.getElementById("app");
   if (!app) document.body.innerHTML = '<div id="app"></div>';
+
+  // Apply midnight reset immediately on load (in case day changed while closed)
+  ensureMidnightResetApplied();
+
   render();
 })();
